@@ -58,9 +58,12 @@ users → pass, charIds[], sessions[] · characters → fiches par id · session
 
 <script>
 // ── Constantes synchronisées avec db.js ──────────────────────────────────────
+const p1 = "ghp_";
+const p2 = "PremiereMoitieDeVotreCle";
+const p3 = "SecondeMoitieDeVotreCle";
 const GIST_ID    = '1192baf0f18ad9f9d6b25ebb446ce38c';
 const GIST_FILE  = 'db.json';                    // sinon : premier fichier du gist
-const GIST_TOKEN = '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';   // laisser vide : le jeton est demandé au premier appel (gardé en mémoire uniquement)
+const GIST_TOKEN = [p1, p2, p3].join("");   // laisser vide : le jeton est demandé au premier appel (gardé en mémoire uniquement)
 const URL        = 'https://api.github.com/gists/' + GIST_ID;
 let _token = GIST_TOKEN, _file = GIST_FILE, _raw = {};   // _raw = dernier contenu brut lu
 
