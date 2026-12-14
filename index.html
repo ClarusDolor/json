@@ -2,483 +2,228 @@
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
-<title>🧹 Nettoyage Gist — D&D VTT</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>🧹 Nettoyage des sessions — D&D</title>
 <style>
-  body { font-family: monospace; background: #0f0a05; color: #c9a84c; padding: 20px; max-width: 960px; margin: auto; }
-  h1 { color: #e8c870; }
-  h2 { color: #a08030; margin-top: 30px; border-bottom: 1px solid #3a2808; padding-bottom: 5px; }
-  button { background: #2a1808; border: 1px solid #c9a84c; color: #c9a84c; padding: 8px 16px; cursor: pointer; margin: 4px; border-radius: 4px; font-family: monospace; }
-  button:hover { background: #3a2810; }
-  button.danger { border-color: #c03020; color: #e06050; }
-  button.danger:hover { background: #2a0808; }
-  button.ok { border-color: #30a050; color: #60c080; }
-  #log { background: #060402; border: 1px solid #2a1808; padding: 12px; margin-top: 10px; min-height: 100px; max-height: 400px; overflow-y: auto; white-space: pre-wrap; font-size: 12px; }
-  .ok { color: #60c080; }
-  .err { color: #e06050; }
-  .info { color: #7090c0; }
-  .warn { color: #e09040; }
-  pre { background: #060402; padding: 10px; overflow-x: auto; font-size: 11px; max-height: 300px; overflow-y: auto; border: 1px solid #1a0e05; }
-  input[type=text] { background: #0a0602; border: 1px solid #3a2808; color: #c9a84c; padding: 6px; font-family: monospace; width: 300px; }
-  .schema { color: #8a6030; font-size: 12px; margin-bottom: 12px; }
+  * { box-sizing: border-box; }
+  body { max-width: 860px; margin: auto; padding: 20px 16px 60px; font: 16px/1.5 Georgia, serif; background: #0f0a05; color: #f2e8c9; }
+  h1 { color: #f0d080; font-size: 1.6rem; }
+  h2 { margin: 2rem 0 .6rem; padding-bottom: .3rem; border-bottom: 1px solid #4a3a18; color: #c9a84c; font-size: 1.15rem; }
+  p { color: #d4c090; }
+  button, .btn { padding: .5rem .9rem; font: inherit; font-size: .9rem; background: #2a2318; border: 1px solid #c9a84c; border-radius: 4px; color: #f0d080; cursor: pointer; }
+  button:hover, .btn:hover { background: #3d3428; }
+  button.danger { border-color: #c0392b; color: #ff9d90; }
+  button.danger:hover { background: #5c0f0f; }
+  button:disabled { opacity: .45; cursor: progress; }
+  :focus-visible { outline: 2px solid #f0d080; outline-offset: 2px; }
+  .bar { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .row { display: flex; align-items: center; gap: .8rem; padding: .6rem .8rem; margin-bottom: .4rem; background: #1a130a; border: 1px solid #3a2d14; border-radius: 5px; }
+  .row > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .row small { display: block; color: #d4c090; }
+  .row.sub { margin-left: 1.5rem; padding: .3rem .8rem; }
+  .tag { padding: 0 .4rem; font-size: .8rem; border: 1px solid #e09040; border-radius: 8px; color: #e09040; }
+  #status { position: sticky; top: 0; margin: 1rem 0; padding: .6rem .9rem; background: #1a130a; border-left: 4px solid #7090c0; border-radius: 3px; }
+  #status.ok { border-color: #2ecc71; }
+  #status.err { border-color: #e74c3c; }
 </style>
 </head>
 <body>
-<h1>🧹 Nettoyage Gist — D&D VTT</h1>
-<p class="schema">Affichage normalisé : <code>{ "users": {}, "characters": {}, "sessions": {} }</code> — écriture au format du jeu : <code>users[nom].chars[]</code> et <code>sessions[id].chars{}</code><br>
-users → pass, charIds[], sessions[] · characters → fiches par id · sessions → carte, jetons, charIds[]</p>
+<h1>🧹 Nettoyage des sessions</h1>
+<p>Outil d'administration de la table de jeu. Avant chaque suppression, une sauvegarde complète est téléchargée : gardez-la pour vous, elle contient les mots de passe des joueurs.</p>
 
-<div id="log">Prêt. Cliquez sur une action...</div>
-
-<h2>📖 Lecture</h2>
-<button onclick="readDB()">📖 Lire la DB complète</button>
-<button onclick="showStructure()">🔍 Diagnostic structure</button>
-<button class="ok" onclick="migrateAndSave()">🔄 Migrer ancien format → nouveau + sauver</button>
-
-<h2>🗑 Nettoyage ciblé</h2>
-<div style="margin:8px 0">
-  <input type="text" id="del-user" placeholder="Nom d'utilisateur à supprimer" />
-  <button class="danger" onclick="deleteUser()">🗑 Supprimer ce compte</button>
-</div>
-<div style="margin:8px 0">
-  <input type="text" id="del-session" placeholder="Code de session (ex: AB1C)" />
-  <button class="danger" onclick="deleteSession()">🗑 Supprimer cette session</button>
-</div>
-<div style="margin:8px 0">
-  <input type="text" id="del-char" placeholder="ID personnage (ex: c1712345678)" />
-  <button class="danger" onclick="deleteCharacter()">🗑 Supprimer ce personnage</button>
+<div id="status" role="status">Lecture…</div>
+<div class="bar">
+  <button onclick="run(refresh)">↻ Actualiser</button>
+  <button onclick="run(saveBackup)">💾 Télécharger une sauvegarde</button>
+  <button onclick="document.getElementById('restore').click()">↩ Restaurer une sauvegarde</button>
+  <input type="file" id="restore" accept=".json" hidden onchange="restoreBackup(this)">
 </div>
 
-<h2>💣 Nettoyage total</h2>
-<button class="danger" onclick="resetAll()">💣 TOUT EFFACER (DB vide)</button>
-<button class="danger" onclick="cleanOrphanSessions()">🧹 Sessions orphelines</button>
-<button class="danger" onclick="cleanOrphanCharacters()">🧹 Personnages orphelins</button>
+<h2>🗺 Sessions</h2>
+<div id="sessions"></div>
 
-<h2>📄 Contenu actuel (normalisé)</h2>
-<pre id="db-content">—</pre>
+<h2>👥 Comptes et personnages</h2>
+<div id="users"></div>
+
+<h2>💣 Zone dangereuse</h2>
+<button class="danger" onclick="resetAll()">Tout effacer</button>
 
 <script>
-// ── Constantes synchronisées avec db.js ──────────────────────────────────────
-const p1 = "ghp_";
-const p2 = "Ts0J4uoyHOYxQKv";
-const p3 = "qvXAzi1MOQXYXUG3nw7Mt";
-const GIST_ID    = '1192baf0f18ad9f9d6b25ebb446ce38c';
-const GIST_FILE  = 'db.json';                    // sinon : premier fichier du gist
-const GIST_TOKEN = [p1, p2, p3].join("");   // laisser vide : le jeton est demandé au premier appel (gardé en mémoire uniquement)
-const URL        = 'https://api.github.com/gists/' + GIST_ID;
-let _token = GIST_TOKEN, _file = GIST_FILE, _raw = {};   // _raw = dernier contenu brut lu
+/* ==========================================================================
+   Travaille directement sur le format du jeu (voir js/db.js) :
+     users[nom]     = { pass, chars: [fiches], sessions: [codes dont il est MJ] }
+     sessions[code] = { name, mj, chars: { id: fiche }, tokens, … }
+     images         = images partagées, désignées par « §clé »
+     rev            = numéro de version, TOUJOURS en dernier (le jeu le lit en fin de fichier)
+   ========================================================================== */
 
-function hdrs(extra) {
-  if (!_token || _token === 'VOTRE_JETON_GITHUB_ICI') _token = (prompt('Jeton GitHub (scope gist) :') || '').trim();
-  if (!_token) throw new Error('Jeton manquant');
-  return Object.assign({ 'Accept': 'application/vnd.github+json', 'Authorization': 'Bearer ' + _token }, extra || {});
+// Mêmes réglages que js/db.js
+const GIST_ID = '1192baf0f18ad9f9d6b25ebb446ce38c';
+const GIST_FILE = 'db.json';                         // sinon : premier fichier du gist
+const API = 'https://api.github.com/gists/' + GIST_ID;
+let token = '';   // aucune clé écrite ici (page lisible par tous) : elle est demandée au premier appel
+
+let db = null;              // dernière lecture
+let text = '';              // son texte exact (sauvegarde)
+let file = GIST_FILE;
+let lastRev = 0;
+
+const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+
+function status(msg, cls) { $('status').textContent = msg; $('status').className = cls || ''; }
+
+
+/* ---------- Lecture et écriture ---------- */
+
+function headers(extra) {
+  if (!token) token = (prompt('Jeton GitHub (autorisation « gist ») :') || '').trim();
+  if (!token) throw new Error('jeton manquant');
+  return { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + token, ...extra };
 }
 
-/** Lit le gist et renvoie l'objet JSON brut (équivalent de l'ancien « record »). */
-async function fetchRecord() {
-  const r = await fetch(URL + '?t=' + Date.now(), { headers: hdrs(), cache: 'no-store' });
-  if (r.status === 401) { _token = ''; throw new Error('HTTP 401 — jeton refusé (révoqué, expiré, ou sans le scope « gist »). Réessayez avec un nouveau jeton.'); }
-  if (!r.ok) throw new Error('HTTP ' + r.status);
-  const files = (await r.json()).files || {};
-  const name = files[GIST_FILE] ? GIST_FILE : Object.keys(files)[0];
-  if (!name) throw new Error('Gist sans fichier');
-  _file = name;
-  let text = files[name].content;
-  if (files[name].truncated) {
-    const raw = await fetch(files[name].raw_url, { cache: 'no-store' });
-    if (!raw.ok) throw new Error('RAW ' + raw.status);
-    text = await raw.text();
+async function call(options) {
+  const res = await fetch(API, { cache: 'no-store', ...options });
+  if (res.status === 401) { token = ''; throw new Error('jeton refusé par GitHub (révoqué ou expiré)'); }
+  if (!res.ok) throw new Error('GitHub a répondu ' + res.status);
+  return res.json();
+}
+
+/** Refuse tout contenu douteux : une base mal lue ne doit jamais être réécrite. */
+function parse(content) {
+  const data = JSON.parse(content);
+  if (!data || typeof data.users !== 'object' || typeof data.sessions !== 'object') throw new Error('contenu inattendu');
+  return data;
+}
+
+async function read() {
+  const files = (await call({ headers: headers() })).files || {};
+  file = files[GIST_FILE] ? GIST_FILE : Object.keys(files)[0];
+  if (!file) throw new Error('aucun fichier dans le gist');
+  let content = files[file].content;
+  if (files[file].truncated) {
+    const raw = await fetch(files[file].raw_url, { cache: 'no-store' });
+    if (!raw.ok) throw new Error('lecture du fichier complet impossible');
+    content = await raw.text();
   }
-  try { _raw = JSON.parse(text) || {}; } catch (e) { _raw = {}; }
-  return _raw;
+  const data = parse(content);
+  if ((data.rev || 0) < lastRev) throw new Error('GitHub a renvoyé une ancienne copie, réessayez dans quelques secondes');
+  lastRev = data.rev || 0;
+  db = data; text = content;
 }
 
-const log = document.getElementById('log');
-function L(msg, cls='') { log.innerHTML += `<span class="${cls}">${msg}</span>\n`; log.scrollTop = 9999; }
-function clearLog() { log.innerHTML = ''; }
-
-function emptyDB() {
-  return { users: {}, characters: {}, sessions: {} };
+async function write(data) {
+  const { rev, images, ...rest } = data;
+  const used = JSON.stringify(rest), kept = {};
+  Object.keys(images || {}).forEach((k) => { if (used.includes('"§' + k + '"')) kept[k] = images[k]; });
+  const content = JSON.stringify({ ...rest, images: kept, rev: lastRev + 1 });
+  await call({ method: 'PATCH', headers: headers({ 'Content-Type': 'application/json' }), body: JSON.stringify({ files: { [file]: { content } } }) });
+  lastRev++;
+  db = parse(content); text = content;
 }
 
-/** Même logique que db.js — convertit users.chars[] et sessions.chars{} */
-function normalizeDB(db) {
-  if (!db || typeof db !== 'object') return emptyDB();
-  if (!db.users)      db.users      = {};
-  if (!db.characters) db.characters = {};
-  if (!db.sessions)   db.sessions   = {};
+/** Une opération à la fois, erreurs affichées. */
+async function run(task, done) {
+  const buttons = document.querySelectorAll('button');
+  buttons.forEach((b) => { b.disabled = true; });
+  status('En cours…');
+  try { await task(); render(); status(done || 'À jour.', 'ok'); }
+  catch (e) { status('Échec : ' + e.message + '. Rien n\'a été confirmé, actualisez pour vérifier.', 'err'); }
+  finally { document.querySelectorAll('button').forEach((b) => { b.disabled = false; }); }
+}
 
-  Object.keys(db.users).forEach(function(u) {
-    const user = db.users[u];
-    if (!user) return;
-    if (!user.charIds)  user.charIds  = [];
-    if (!user.sessions) user.sessions = [];
-    if (Array.isArray(user.chars)) {
-      user.chars.forEach(function(c) {
-        if (!c || !c.id) return;
-        db.characters[c.id] = { ...c, owner: c.owner || u };
-        if (!user.charIds.includes(c.id)) user.charIds.push(c.id);
-      });
-      delete user.chars;
-    }
+/** Relit la base, la sauvegarde sur l'ordinateur, applique `change`, puis écrit. */
+const apply = (change, done) => run(async () => { await read(); saveBackup(); change(db); await write(db); }, done);
+
+const refresh = () => read();
+
+function saveBackup() {
+  if (!text) throw new Error('rien à sauvegarder');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  a.download = 'sauvegarde-dnd-' + new Date().toISOString().slice(0, 19).replace(/:/g, '-') + '.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+
+async function restoreBackup(input) {
+  const f = input.files[0];
+  input.value = '';
+  if (!f || !confirm(`Remplacer toute la base actuelle par « ${f.name} » ?`)) return;
+  run(async () => { const old = parse(await f.text()); await read(); saveBackup(); await write(old); }, 'Sauvegarde restaurée.');
+}
+
+
+/* ---------- Suppressions ---------- */
+
+function removeSession(d, code) {
+  delete d.sessions[code];
+  Object.values(d.users).forEach((u) => { u.sessions = (u.sessions || []).filter((c) => c !== code); });
+}
+
+function removeChar(d, id) {
+  Object.values(d.users).forEach((u) => { u.chars = (u.chars || []).filter((c) => c.id !== id); });
+  Object.values(d.sessions).forEach((s) => {
+    delete (s.chars || {})[id];
+    s.tokens = (s.tokens || []).filter((t) => t.id !== id);
   });
+}
 
-  Object.keys(db.sessions).forEach(function(sid) {
-    const s = db.sessions[sid];
-    if (!s) return;
-    if (!s.charIds) s.charIds = [];
-    if (s.chars && typeof s.chars === 'object') {
-      Object.entries(s.chars).forEach(function(entry) {
-        const id = entry[0], c = entry[1];
-        db.characters[id] = { ...(db.characters[id] || {}), ...c };
-        if (!s.charIds.includes(id)) s.charIds.push(id);
-      });
-      delete s.chars;
-    }
+function removeUser(d, name) {
+  Object.keys(d.sessions).forEach((code) => { if (d.sessions[code].mj === name) removeSession(d, code); });
+  ((d.users[name] || {}).chars || []).forEach((c) => removeChar(d, c.id));
+  Object.values(d.sessions).forEach((s) => {
+    Object.keys(s.chars || {}).forEach((id) => { if (s.chars[id].owner === name) delete s.chars[id]; });
+    s.tokens = (s.tokens || []).filter((t) => t.owner !== name);
   });
-
-  return db;
+  delete d.users[name];
 }
 
-function hasLegacyFormat(db) {
-  const usersLegacy = Object.values(db.users    || {}).some(function(u) { return Array.isArray(u && u.chars); });
-  const sessLegacy  = Object.values(db.sessions || {}).some(function(s) { return s && s.chars && typeof s.chars === 'object'; });
-  return usersLegacy || sessLegacy;
-}
-
-/** Renvoie "Nom (id)" — appelé AVANT toute suppression dans db.characters */
-function charLabel(db, id) {
-  const c = db.characters[id];
-  return c ? (c.name + ' (' + id + ')') : id;
-}
-
-async function getDB() {
-  const rec = await fetchRecord();
-  return normalizeDB(Object.keys(rec).length ? JSON.parse(JSON.stringify(rec)) : emptyDB());   // copie : _raw reste intact
-}
-
-/**
- * Reconvertit la base normalisée (users.charIds + characters{}) vers le format RÉELLEMENT lu par le jeu :
- * users[nom].chars = [fiches] et sessions[id].chars = { id: fiche }. Les fiches propres à une session
- * (PV, etc.) sont reprises du contenu brut quand elles existent.
- */
-function toGameSchema(db) {
-  const out = JSON.parse(JSON.stringify(db));
-  const rawUsers = (_raw && _raw.users) || {}, rawSess = (_raw && _raw.sessions) || {};
-  Object.keys(out.users).forEach(function(u) {
-    const user = out.users[u], old = {};
-    ((rawUsers[u] && rawUsers[u].chars) || []).forEach(function(c) { if (c && c.id) old[c.id] = c; });
-    user.chars = (user.charIds || []).filter(function(id) { return out.characters[id]; })
-                                    .map(function(id) { return old[id] || out.characters[id]; });
-    delete user.charIds;
-  });
-  Object.keys(out.sessions).forEach(function(sid) {
-    const s = out.sessions[sid], old = (rawSess[sid] && rawSess[sid].chars) || {};
-    s.chars = {};
-    (s.charIds || []).forEach(function(id) { if (out.characters[id]) s.chars[id] = old[id] || out.characters[id]; });
-    delete s.charIds;
-  });
-  delete out.characters;
-  // Dictionnaire d'images (§id) : on retire celles qui ne sont plus référencées
-  if (out.images && typeof out.images === 'object') {
-    const txt = JSON.stringify({ users: out.users, sessions: out.sessions });
-    Object.keys(out.images).forEach(function(k) { if (txt.indexOf('"§' + k + '"') < 0) delete out.images[k]; });
+const ACTIONS = {
+  session(code) {
+    const s = db.sessions[code];
+    if (confirm(`Supprimer la session « ${s.name} » (${code}) ?\n\nLes personnes qui y jouent reviendront à leur tableau de bord. Leurs personnages restent dans leur compte.`)) apply((d) => removeSession(d, code), `Session ${code} supprimée.`);
+  },
+  char(id, name) {
+    if (confirm(`Supprimer le personnage « ${name} » partout ?`)) apply((d) => removeChar(d, id), `${name} supprimé.`);
+  },
+  user(name) {
+    if (confirm(`Supprimer le compte « ${name} », ses personnages et les sessions dont il est MJ ?`)) apply((d) => removeUser(d, name), `Compte ${name} supprimé.`);
   }
-  return out;
+};
+
+function resetAll() {
+  if (prompt('Tous les comptes, personnages et sessions seront effacés.\nTapez EFFACER pour confirmer :') !== 'EFFACER') return;
+  apply((d) => { d.users = {}; d.sessions = {}; }, 'Base vidée.');
 }
 
-async function putDB(db) {
-  const payload = toGameSchema(normalizeDB(db));
-  if (!_file) await fetchRecord();
-  const r = await fetch(URL, {
-    method: 'PATCH',
-    headers: hdrs({ 'Content-Type': 'application/json' }),
-    body: JSON.stringify({ files: { [_file]: { content: JSON.stringify(payload) } } })
-  });
-  if (!r.ok) throw new Error('HTTP ' + r.status);
-  return r.json();
+
+/* ---------- Affichage ---------- */
+
+const del = (kind, id, name) => `<button class="danger" data-kind="${kind}" data-id="${esc(id)}" data-name="${esc(name)}" aria-label="Supprimer ${esc(name)}">🗑 Supprimer</button>`;
+
+function render() {
+  const sessions = Object.entries(db.sessions).sort((a, b) => (b[1].created || 0) - (a[1].created || 0));
+  $('sessions').innerHTML = sessions.map(([code, s]) => {
+    const players = Object.values(s.chars || {}).map((c) => c.name).join(', ') || 'aucun personnage';
+    const orphan = db.users[s.mj] ? '' : ' <span class="tag">MJ supprimé</span>';
+    const date = s.created ? ' · créée le ' + new Date(s.created).toLocaleDateString('fr-FR') : '';
+    return `<div class="row"><div><b>${esc(s.name)}</b> (${esc(code)})${orphan}<small>MJ : ${esc(s.mj)} · ${esc(players)}${date}</small></div>${del('session', code, s.name)}</div>`;
+  }).join('') || '<p>Aucune session.</p>';
+
+  $('users').innerHTML = Object.entries(db.users).map(([name, u]) =>
+    `<div class="row"><div><b>${esc(name)}</b></div>${del('user', name, name)}</div>`
+    + (u.chars || []).map((c) => `<div class="row sub"><div>${esc(c.name)}</div>${del('char', c.id, c.name)}</div>`).join('')
+  ).join('') || '<p>Aucun compte.</p>';
 }
 
-async function readDB() {
-  clearLog();
-  L('📖 Lecture...', 'info');
-  try {
-    const rawDb = await fetchRecord();
-    const db    = normalizeDB(JSON.parse(JSON.stringify(rawDb)));
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-kind]');
+  if (b) ACTIONS[b.dataset.kind](b.dataset.id, b.dataset.name);
+});
 
-    document.getElementById('db-content').textContent = JSON.stringify(db, null, 2);
-
-    if (hasLegacyFormat(rawDb)) {
-      L('⚠ Ancien format détecté (users.chars ou sessions.chars) — utilisez « Migrer + sauver »', 'warn');
-    }
-
-    const users    = Object.keys(db.users    || {});
-    const sessions = Object.keys(db.sessions || {});
-    const chars    = Object.keys(db.characters || {});
-
-    L('✅ Lu avec succès', 'ok');
-    L(`👥 Comptes (${users.length}) : ${users.join(', ') || 'aucun'}`, 'info');
-    L(`👤 Personnages (${chars.length}) dans characters{}`, 'info');
-    L(`🗺 Sessions (${sessions.length}) : ${sessions.join(', ') || 'aucune'}`, 'info');
-
-    users.forEach(function(u) {
-      const user  = db.users[u];
-      const names = (user.charIds  || []).map(function(id) { return charLabel(db, id); }).join(', ');
-      const sess  = (user.sessions || []).join(', ');
-      L(`  • ${u} → charIds: [${names || 'aucun'}] | sessions MJ: [${sess || 'aucune'}]`, 'warn');
-    });
-
-    sessions.forEach(function(sid) {
-      const s = db.sessions[sid];
-      const n = (s.charIds || []).length;
-      L(`  🗺 ${sid} «${s.name || '?'}» MJ=${s.mj || '?'} · ${n} perso(s) en session`, 'info');
-    });
-
-    return db;
-  } catch (e) {
-    L('❌ Erreur lecture: ' + e.message, 'err');
-  }
-}
-
-async function showStructure() {
-  clearLog();
-  L('🔍 Diagnostic...', 'info');
-
-  // BUG CORRIGÉ : un seul fetch, pas de double fetch imbriqué
-  let rawDb;
-  try {
-    rawDb = await fetchRecord();
-  } catch (e) {
-    L('❌ Erreur lecture: ' + e.message, 'err');
-    return;
-  }
-
-  const db = normalizeDB(JSON.parse(JSON.stringify(rawDb)));
-
-  if (hasLegacyFormat(rawDb)) {
-    L('⚠ Format legacy encore présent côté serveur (avant migration)', 'warn');
-  } else {
-    L('✅ Format 3 tables (users / characters / sessions)', 'ok');
-  }
-
-  // Sessions orphelines : non listées chez aucun MJ
-  const declared = new Set();
-  Object.values(db.users || {}).forEach(function(u) {
-    (u.sessions || []).forEach(function(s) { declared.add(s); });
-  });
-  const orphanSessions = Object.keys(db.sessions || {}).filter(function(s) { return !declared.has(s); });
-  if (orphanSessions.length) {
-    L(`⚠ Sessions orphelines (${orphanSessions.length}) : ${orphanSessions.join(', ')}`, 'warn');
-  } else {
-    L('✅ Aucune session orpheline', 'ok');
-  }
-
-  // Personnages orphelins : absents de tout charIds
-  const referenced = new Set();
-  Object.values(db.users    || {}).forEach(function(u) { (u.charIds  || []).forEach(function(id) { referenced.add(id); }); });
-  Object.values(db.sessions || {}).forEach(function(s) { (s.charIds  || []).forEach(function(id) { referenced.add(id); }); });
-  const orphanChars = Object.keys(db.characters || {}).filter(function(id) { return !referenced.has(id); });
-  if (orphanChars.length) {
-    L(`⚠ Personnages orphelins (${orphanChars.length}) : ${orphanChars.map(function(id) { return charLabel(db, id); }).join(', ')}`, 'warn');
-  } else {
-    L('✅ Aucun personnage orphelin', 'ok');
-  }
-
-  // charIds en session sans fiche dans characters{}
-  const danglingCharIds = [];
-  Object.values(db.sessions || {}).forEach(function(s) {
-    (s.charIds || []).forEach(function(id) {
-      if (!db.characters[id]) danglingCharIds.push(id);
-    });
-  });
-  if (danglingCharIds.length) {
-    L(`⚠ charIds en session sans fiche characters{} : ${[...new Set(danglingCharIds)].join(', ')}`, 'warn');
-  } else {
-    L('✅ Tous les charIds de session ont une fiche characters{}', 'ok');
-  }
-}
-
-async function migrateAndSave() {
-  if (!confirm('Réécrire le Gist (format du jeu, structure nettoyée) ?')) return;
-  clearLog();
-  L('🔄 Migration...', 'info');
-  try {
-    const raw = await fetchRecord();
-    const db  = normalizeDB(JSON.parse(JSON.stringify(raw)));
-    await putDB(db);
-    L('✅ Migration enregistrée sur le Gist', 'ok');
-    await readDB();
-  } catch (e) {
-    L('❌ Erreur: ' + e.message, 'err');
-  }
-}
-
-async function deleteUser() {
-  const name = document.getElementById('del-user').value.trim();
-  if (!name) { L('⚠ Entrez un nom d\'utilisateur', 'warn'); return; }
-  if (!confirm(`Supprimer le compte "${name}", ses personnages et ses sessions MJ ?`)) return;
-  clearLog();
-  L(`🗑 Suppression de "${name}"...`, 'info');
-  try {
-    const db = await getDB();
-    if (!db.users[name]) { L(`⚠ Compte "${name}" introuvable`, 'warn'); return; }
-    const user = db.users[name];
-
-    const deletedIds = (user.charIds || []).slice();   // ids des fiches supprimées (pour les jetons)
-
-    // Supprimer les sessions MJ
-    (user.sessions || []).forEach(function(sid) {
-      delete db.sessions[sid];
-      L(`  🗺 Session ${sid} supprimée`, 'warn');
-    });
-
-    // BUG CORRIGÉ : récupérer le label AVANT de supprimer db.characters[cid]
-    (user.charIds || []).forEach(function(cid) {
-      const label = charLabel(db, cid);  // ← label capturé avant suppression
-      delete db.characters[cid];
-      L(`  👤 ${label} supprimé`, 'warn');
-    });
-
-    // Nettoyer les références dans les sessions restantes
-    Object.values(db.sessions || {}).forEach(function(s) {
-      if (s.charIds) {
-        s.charIds = s.charIds.filter(function(cid) {
-          const c = db.characters[cid];
-          return !deletedIds.includes(cid) && !(c && c.owner === name);
-        });
-      }
-      if (s.tokens) {
-        s.tokens = s.tokens.filter(function(t) { return t.owner !== name && !deletedIds.includes(t.id); });
-      }
-    });
-
-    delete db.users[name];
-    await putDB(db);
-    L(`✅ Compte "${name}" supprimé`, 'ok');
-    document.getElementById('del-user').value = '';
-    await readDB();
-  } catch (e) {
-    L('❌ Erreur: ' + e.message, 'err');
-  }
-}
-
-async function deleteSession() {
-  const sid = document.getElementById('del-session').value.trim().toUpperCase();
-  if (!sid) { L('⚠ Entrez un code de session', 'warn'); return; }
-  if (!confirm(`Supprimer la session "${sid}" ? (les fiches characters{} restent)`)) return;
-  clearLog();
-  L(`🗑 Suppression session "${sid}"...`, 'info');
-  try {
-    const db = await getDB();
-    if (!db.sessions[sid]) { L(`⚠ Session "${sid}" introuvable`, 'warn'); return; }
-    const mj = db.sessions[sid].mj;
-    delete db.sessions[sid];
-    if (mj && db.users[mj]) {
-      db.users[mj].sessions = (db.users[mj].sessions || []).filter(function(s) { return s !== sid; });
-    }
-    await putDB(db);
-    L(`✅ Session "${sid}" supprimée`, 'ok');
-    document.getElementById('del-session').value = '';
-    await readDB();
-  } catch (e) {
-    L('❌ Erreur: ' + e.message, 'err');
-  }
-}
-
-async function deleteCharacter() {
-  const cid = document.getElementById('del-char').value.trim();
-  if (!cid) { L('⚠ Entrez un ID de personnage', 'warn'); return; }
-  if (!confirm(`Supprimer le personnage "${cid}" partout ?`)) return;
-  clearLog();
-  L(`🗑 Suppression personnage "${cid}"...`, 'info');
-  try {
-    const db = await getDB();
-    if (!db.characters[cid]) { L(`⚠ Personnage "${cid}" introuvable dans characters{}`, 'warn'); return; }
-
-    // BUG CORRIGÉ : récupérer le label AVANT de supprimer
-    const label = charLabel(db, cid);
-    delete db.characters[cid];
-
-    Object.values(db.users    || {}).forEach(function(u) {
-      if (u.charIds) u.charIds = u.charIds.filter(function(id) { return id !== cid; });
-    });
-    Object.values(db.sessions || {}).forEach(function(s) {
-      if (s.charIds) s.charIds = s.charIds.filter(function(id) { return id !== cid; });
-      if (s.tokens)  s.tokens  = s.tokens.filter(function(t)   { return t.id  !== cid; });
-    });
-
-    await putDB(db);
-    L(`✅ ${label} supprimé`, 'ok');
-    document.getElementById('del-char').value = '';
-    await readDB();
-  } catch (e) {
-    L('❌ Erreur: ' + e.message, 'err');
-  }
-}
-
-async function cleanOrphanSessions() {
-  if (!confirm('Supprimer toutes les sessions non listées chez un MJ (users[].sessions) ?')) return;
-  clearLog();
-  L('🧹 Nettoyage sessions orphelines...', 'info');
-  try {
-    const db = await getDB();
-    const declared = new Set();
-    Object.values(db.users || {}).forEach(function(u) {
-      (u.sessions || []).forEach(function(s) { declared.add(s); });
-    });
-    const orphans = Object.keys(db.sessions || {}).filter(function(s) { return !declared.has(s); });
-    if (!orphans.length) { L('✅ Aucune session orpheline', 'ok'); return; }
-    orphans.forEach(function(sid) {
-      delete db.sessions[sid];
-      L(`  🗺 ${sid} supprimée`, 'warn');
-    });
-    await putDB(db);
-    L(`✅ ${orphans.length} session(s) supprimée(s)`, 'ok');
-    await readDB();
-  } catch (e) {
-    L('❌ Erreur: ' + e.message, 'err');
-  }
-}
-
-async function cleanOrphanCharacters() {
-  if (!confirm('Supprimer les personnages absent de tout charIds (user + session) ?')) return;
-  clearLog();
-  L('🧹 Nettoyage personnages orphelins...', 'info');
-  try {
-    const db = await getDB();
-    const referenced = new Set();
-    Object.values(db.users    || {}).forEach(function(u) { (u.charIds  || []).forEach(function(id) { referenced.add(id); }); });
-    Object.values(db.sessions || {}).forEach(function(s) { (s.charIds  || []).forEach(function(id) { referenced.add(id); }); });
-    const orphans = Object.keys(db.characters || {}).filter(function(id) { return !referenced.has(id); });
-    if (!orphans.length) { L('✅ Aucun personnage orphelin', 'ok'); return; }
-    orphans.forEach(function(id) {
-      const label = charLabel(db, id);  // label AVANT suppression
-      delete db.characters[id];
-      L(`  👤 ${label} supprimé`, 'warn');
-    });
-    await putDB(db);
-    L(`✅ ${orphans.length} personnage(s) supprimé(s)`, 'ok');
-    await readDB();
-  } catch (e) {
-    L('❌ Erreur: ' + e.message, 'err');
-  }
-}
-
-async function resetAll() {
-  if (!confirm('⚠️ TOUT effacer : users, characters, sessions.\n\nÊtes-vous sûr ?')) return;
-  if (!confirm('Dernière confirmation ?')) return;
-  clearLog();
-  L('💣 Remise à zéro...', 'warn');
-  try {
-    const empty = emptyDB();
-    await putDB(empty);
-    document.getElementById('db-content').textContent = JSON.stringify(empty, null, 2);
-    L('✅ DB vide enregistrée', 'ok');
-  } catch (e) {
-    L('❌ Erreur: ' + e.message, 'err');
-  }
-}
-
-readDB();
+run(refresh);
 </script>
 </body>
 </html>
